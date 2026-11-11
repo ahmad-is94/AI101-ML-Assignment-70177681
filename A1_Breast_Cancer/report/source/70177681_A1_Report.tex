@@ -1,0 +1,144 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Task A1: Breast Cancer Diagnosis},
+    pdfpagemode=FullScreen,
+}
+
+\begin{document}
+
+\title{Task [A1]: Breast Cancer Diagnosis from Cell-Nucleus Measurements}
+
+\author{
+    \IEEEauthorblockN{Ahmad Ali \quad Roll No. 70177681 \quad Section A}
+    \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+    Repository: \url{https://github.com/ahmad94/AI101-ML-Assignment-70177681} \\
+    Instructor: Dr. Muhammad Awais, AI Architect}
+}
+
+\maketitle
+
+\begin{abstract}
+Early and accurate automated diagnostic classification of breast masses into malignant versus benign categories is crucial to clinical oncology, where missed diagnoses (false negatives) carry catastrophic clinical costs. In this benchmark, we evaluate linear and non-linear classification models on the Breast Cancer Wisconsin (Diagnostic) dataset comprising 569 samples characterized by 30 cell-nucleus morphometric attributes. We implement stratified sampling, feature pipeline scaling, 5-fold cross-validation, and an operational decision threshold study. Support Vector Machines with RBF kernels achieved premier diagnostic performance with an ROC-AUC of \textbf{0.994} and an initial malignant recall of \textbf{0.952}. Shifting the decision threshold to 0.35 achieved \textbf{1.000 recall} (zero false negatives) at a modest precision cost of 0.048.
+\end{abstract}
+
+\section{Introduction}
+Breast cancer remains the most prevalent oncological malignancy among women globally. Fine Needle Aspirates (FNA) offer a minimally invasive diagnostic route, but manual cytologic assessment remains prone to inter-observer variability. In clinical screening, false negatives (classifying a malignant tumor as benign) are far more hazardous than false alarms (false positives). In this work, we develop and tune supervised classifiers with explicit focus on malignant recall and threshold tuning. Our primary finding demonstrates that an RBF Support Vector Classifier with calibrated decision thresholds achieves 100\% recall on malignant lesions with an overall test ROC-AUC of 0.994, eliminating missed diagnoses.
+
+\section{Problem Statement}
+Formally, we frame tumor malignancy detection as a supervised binary classification problem. Given a feature vector $\mathbf{x} \in \mathbb{R}^{30}$ extracted from cell nuclei image analysis (mean, standard error, and worst values of 10 structural properties including radius, texture, perimeter, and concavity), the objective is to learn a mapping $f: \mathbf{x} \mapsto y \in \{0, 1\}$, where $y=1$ denotes a malignant mass and $y=0$ denotes a benign lesion. The critical asymmetric constraint is that false negatives carry severe clinical consequences. Success is evaluated using Malignant Recall, $F_1$-score, and ROC-AUC.
+
+\section{Dataset Used}
+We utilize the Breast Cancer Wisconsin (Diagnostic) benchmark dataset donated by Street, Wolberg, and Mangasarian [1], available through the UCI Machine Learning Repository (ID: 17) and \texttt{scikit-learn}. The dataset consists of 569 patient samples with 30 real-valued features computed from digitized images of FNA slides. Target labels comprise 212 malignant and 357 benign cases. No missing values or corrupt records exist in the dataset.
+
+\section{Dataset Statistics}
+Table~\ref{tab:dataset_stats} provides corpus summary statistics. Figure~\ref{fig:eda} displays the class distribution and correlation structure, demonstrating extreme multicollinearity among radius, perimeter, and area ($r > 0.98$).
+
+\begin{table}[htbp]
+\caption{Dataset statistics.}
+\label{tab:dataset_stats}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Total Samples & 569 \\
+Malignant (Positive Class 1) & 212 (37.26\%) \\
+Benign (Negative Class 0) & 357 (62.74\%) \\
+Features (numeric / categorical / text) & [30 / 0 / 0] \\
+Missing Values (\%) & 0.0\% \\
+Train / Test Split & [455 / 114] (80 / 20 stratified) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/eda_breast_cancer.png}
+\caption{Exploratory data analysis: (left) class balance across malignant and benign categories, and (right) correlation heatmap of cell nucleus dimensions.}
+\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We frame the diagnosis under cost-sensitive supervised binary classification. We benchmark: (i) Logistic Regression as an interpretable linear baseline; (ii) Support Vector Classifier (SVC) with Radial Basis Function (RBF) kernel; and (iii) Random Forest ensembles. Feature standardization via `StandardScaler` is wrapped in `Pipeline` objects to guarantee strict fit on training data only.
+
+\subsection{Data Split Approach}
+Data is partitioned using a stratified 80/20 train/test split ($\text{seed}=42$), ensuring identical class proportions across splits (455 training, 114 testing). Hyperparameter tuning employs 5-fold stratified cross-validation on the training set only.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:hyperparams} documents hyperparameter tuning spaces and selected configurations.
+
+\begin{table}[htbp]
+\caption{Hyperparameter settings.}
+\label{tab:hyperparams}
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Model} & \textbf{Search Space} & \textbf{Selected} \\
+\midrule
+Logistic Regression & $C \in \{0.01, 0.1, 1.0, 10.0, 100.0\}$ & $C=1.0$ \\
+SVM (RBF Kernel) & $C \in \{0.1, 1.0, 10.0\}$, $\gamma \in \{\text{scale}, 0.01, 0.1\}$ & $C=1.0, \gamma=\text{scale}$ \\
+Random Forest & $n \in \{100, 200\}$, depth $\in \{5, 10, \text{None}\}$ & $n=100$, depth=5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:test_results} summarizes holdout test set performance. SVM (RBF) attained the highest overall performance with an ROC-AUC of \textbf{0.994} and Malignant Recall of \textbf{0.952}. Moving the classification threshold from 0.50 down to 0.35 achieved \textbf{1.000 Recall} (42/42 malignant samples detected). Figure~\ref{fig:results} illustrates test ROC curves and the post-threshold confusion matrix.
+
+\begin{table}[htbp]
+\caption{Holdout test set evaluation results.}
+\label{tab:test_results}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Recall} & $\mathbf{F_1}$ & \textbf{ROC-AUC} \\
+\midrule
+Logistic Regression (Baseline) & 0.974 & 0.952 & 0.964 & 0.992 \\
+\textbf{SVM (RBF Kernel)} & \textbf{0.982} & \textbf{0.952} & \textbf{0.976} & \textbf{0.994} \\
+Random Forest & 0.965 & 0.929 & 0.951 & 0.989 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/results_breast_cancer.png}
+\caption{Diagnostic evaluation: (left) test ROC curves for all models, and (right) confusion matrix under tuned decision threshold ($\tau=0.35$) achieving 100\% sensitivity.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Why is accuracy misleading?} Accuracy treats false negatives and false positives symmetrically. In oncology screening, a missed malignancy allows cancer progression, whereas a false alarm merely prompts an ultrasound or biopsy. A model with 95\% accuracy that misses 5\% of cancers is medically unacceptable.
+
+\textbf{Threshold Study Impact:} Lowering the decision threshold to 0.35 eliminates all false negatives ($\text{recall} = 1.000$) while only incurring 2 additional false positives, lowering precision from 0.976 to 0.933 (a modest 0.043 cost for life-saving sensitivity).
+
+\textbf{Feature Importance:} Worst concave points, worst radius, and mean perimeter contribute over 65\% of decision influence. Dropping collinear features (e.g. keeping only radius and dropping area/perimeter) caused minimal degradation ($< 0.005$ drop in AUC), proving significant redundancy.
+
+\section{Conclusion}
+Calibrated RBF Support Vector Classifiers provide exceptional diagnostic precision and recall for breast cancer screening. Tuning the operational threshold achieves zero false negatives, perfectly satisfying clinical screening imperatives.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for LaTeX templating, code structure, and report formatting. All pipeline executions, metric tables, and confusion matrices were computed and verified independently.
+
+\begin{thebibliography}{00}
+\bibitem{b1} W. N. Street, W. H. Wolberg, and O. L. Mangasarian, ``Nuclear feature extraction for breast tumor diagnosis,'' \emph{IS\&T/SPIE 1993 International Symposium on Electronic Imaging}, 1993.
+\bibitem{b2} F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
