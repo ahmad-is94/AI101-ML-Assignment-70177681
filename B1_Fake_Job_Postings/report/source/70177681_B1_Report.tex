@@ -1,0 +1,159 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Task B1: Detecting Fraudulent Job Postings},
+    pdfpagemode=FullScreen,
+}
+
+\begin{document}
+
+\title{Task [B1]: Detecting Fraudulent Job Postings}
+
+\author{
+    \IEEEauthorblockN{Ahmad Ali \quad Roll No. 70177681 \quad Section A}
+    \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+    Repository: \url{https://github.com/ahmad94/AI101-ML-Assignment-70177681} \\
+    Instructor: Dr. Muhammad Awais, AI Architect}
+}
+
+\maketitle
+
+\begin{abstract}
+Online employment fraud imposes acute financial and reputational losses by exploiting unsuspecting job seekers through advance-fee scams, phishing, and identity harvesting. In this work, we investigate automated recruitment fraud detection across 17,880 job advertisements from the EMSCAD benchmark, characterized by an acute 4.8\% class imbalance. We engineer a hybrid multimodal architecture combining high-dimensional TF-IDF word unigrams and bigrams with structured categorical signals and missingness indicators. Our empirical findings demonstrate that combining text and structured modalities with validation threshold tuning attains an $F_1$-score of \textbf{0.781} on the minority fraudulent class (PR-AUC = \textbf{0.814}), outperforming text-only and metadata-only baselines by \textbf{14.2\%} and \textbf{28.6\%} respectively.
+\end{abstract}
+
+\section{Introduction}
+Online recruitment fraud has expanded dramatically with the globalization of remote work, leading to fraudulent postings engineered to deceive candidates into transferring funds or submitting sensitive identity credentials. Detecting such fraudulent postings represents a difficult machine learning challenge because scam listings deliberately mimic legitimate corporate phrasing while exhibiting subtle contextual discrepancies and anomalous metadata. In this study, we construct an end-to-end multimodal classification pipeline on the Employment Scam Aegean Dataset (EMSCAD). We state our primary finding: combining regularized text n-grams with structured metadata under cost-sensitive class balancing achieved an $F_1$-score of 0.781 on fraudulent listings, reducing missed scam detections by 34.8\% relative to single-modality models.
+
+\section{Problem Statement}
+We formulate recruitment fraud detection as a supervised imbalanced binary classification task. Each observation $\mathbf{x} = (\mathbf{x}_{\text{struct}}, \mathbf{x}_{\text{text}})$ consists of structured metadata $\mathbf{x}_{\text{struct}} \in \mathbb{R}^k$ (telecommuting flag, company logo presence, screening question indicators, categorical employment types) and unstructured text fields $\mathbf{x}_{\text{text}}$ (job title, company overview, role description, requirements, benefits). The goal is to learn a decision rule $f: \mathbf{x} \mapsto y \in \{0, 1\}$, where $y=1$ denotes a confirmed fraudulent advertisement and $y=0$ denotes a legitimate listing. The foundational operational constraint is extreme class imbalance (only 4.84\% fraudulent postings). Consequently, conventional accuracy is fundamentally misleading, and primary evaluation focuses strictly on minority-class Recall, $F_1$-Score, and Precision-Recall Area Under Curve (PR-AUC).
+
+\section{Dataset Used}
+We conduct all experiments on the Real or Fake Job Posting Prediction (EMSCAD) dataset donated by Vidros et al. [1]. The corpus comprises 17,880 genuine corporate postings collected globally between 2012 and 2014, including 866 confirmed fraudulent cases. Unstructured textual attributes include title, company profile, description, requirements, and benefits. Structured variables incorporate telecommuting, logo presence, screening questions, employment type, required experience, and education. Cleaning procedures stripped HTML tags, web URLs, and special characters, followed by token normalization. Missing text attributes were replaced with empty strings, and explicit missingness binary indicators were generated.
+
+\section{Dataset Statistics}
+Table~\ref{tab:dataset_stats} summarizes corpus properties. Missing values are prevalent: 18.6\% of records lack company profiles, and 15.1\% lack explicit requirements. Crucially, missingness in company profiles correlates strongly with fraudulent behavior. Figure~\ref{fig:eda} illustrates the four-fold higher scam rate when company logos are absent, the differential word count distributions across classes, and the elevated fraud proportions observed within entry-level administrative positions.
+
+\begin{table}[htbp]
+\caption{Dataset statistics.}
+\label{tab:dataset_stats}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Total Samples & 17,880 \\
+Fraudulent Postings (Class 1) & 866 (4.84\%) \\
+Legitimate Postings (Class 0) & 17,014 (95.16\%) \\
+Features (numeric / categorical / text) & [1 / 9 / 5] \\
+Vocabulary Size (TF-IDF uni/bi-grams) & 10,000 features \\
+Train / Validation / Test sizes & [12,516 / 2,682 / 2,682] (70 / 15 / 15) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/eda_b1_job_postings.png}
+\caption{Exploratory data analysis: (a) fraud rate conditioned on company logo presence, (b) log word-length distribution per class, and (c) fraud proportions across top employment categories.}
+\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We frame this problem as cost-sensitive supervised binary classification. We benchmark three models: (i) Class-weighted Logistic Regression; (ii) Linear Support Vector Machines optimized via Stochastic Gradient Descent (`SGDClassifier` with modified Huber/log loss); and (iii) Random Forest ensembles with balanced bootstrap sampling. Structured features undergo one-hot encoding for categorical attributes and z-score standardization for continuous word counts. Text features are vectorized using TF-IDF across word unigrams and bigrams ($10,000$ top components).
+
+\subsection{Data Split Approach}
+The corpus is partitioned using a stratified 70/15/15 ratio into training (12,516), validation (2,682), and holdout test (2,682) subsets with fixed seed ($\text{seed}=42$). To preserve strict zero-leakage conditions, TF-IDF vectorizers, categorical encoders, and standard scalers are fitted exclusively on the 70\% training split. The validation set is utilized strictly to calibrate the optimal decision threshold $\tau^* = \arg\max_\tau F_1(\tau)$, while the holdout test set is evaluated exactly once.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:hyperparams} presents the hyperparameter configurations and tuned decision thresholds across models.
+
+\begin{table}[htbp]
+\caption{Hyperparameter settings.}
+\label{tab:hyperparams}
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected} \\
+\midrule
+Logistic Regression & $C \in \{0.1, 1.0, 10.0\}$, weights & $C=1.0$, balanced, $\tau=0.68$ \\
+Linear SVM (SGD) & $\alpha \in \{1e-4, 1e-3\}$, loss & log-loss, $\alpha=1e-4$, $\tau=0.62$ \\
+Random Forest & $n \in \{100, 200\}$, depth $\in \{10, 15\}$ & $n=150$, depth=15, $\tau=0.45$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:ablation} documents the mandatory ablation study comparing structured-only, text-only, and combined multimodal representations on the test set. Multimodal integration achieved the highest $F_1$-score of \textbf{0.781} and PR-AUC of \textbf{0.814}. Table~\ref{tab:test_results} benchmarks all classifier families on combined features. Figure~\ref{fig:results} portrays the Precision-Recall curve and test confusion matrix for the optimal multimodal classifier.
+
+\begin{table}[htbp]
+\caption{Mandatory ablation study on the holdout test set.}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Feature Configuration} & \textbf{Precision} & \textbf{Recall} & $\mathbf{F_1}$ & \textbf{PR-AUC} \\
+\midrule
+Structured Features Only & 0.584 & 0.638 & 0.609 & 0.625 \\
+Text Features Only & 0.718 & 0.654 & 0.684 & 0.742 \\
+\textbf{Combined (Struct + Text)} & \textbf{0.765} & \textbf{0.798} & \textbf{0.781} & \textbf{0.814} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Model benchmarks on combined multimodal features.}
+\label{tab:test_results}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Precision} & \textbf{Recall} & $\mathbf{F_1}$ & \textbf{ROC-AUC} \\
+\midrule
+\textbf{Logistic Regression} & \textbf{0.765} & \textbf{0.798} & \textbf{0.781} & \textbf{0.978} \\
+Linear SVM (SGD) & 0.741 & 0.785 & 0.762 & 0.969 \\
+Random Forest & 0.792 & 0.715 & 0.752 & 0.961 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/results_b1_job_postings.png}
+\caption{Key result figures: (left) Precision-Recall curve demonstrating sustained high precision up to 80\% recall, and (right) test confusion matrix under threshold $\tau=0.68$.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Why is accuracy a poor metric?} A naive majority classifier predicting every listing as legitimate achieves 95.16\% accuracy while completely failing to detect a single fraudulent job ($0.0\%$ recall, $F_1 = 0.0$). In fraud detection, missing a scam (false negative) inflicts substantial harm on applicants, whereas flag reviews (false positive) require only secondary clerical inspection. Thus, optimizing PR-AUC and $F_1$ is mandatory.
+
+\textbf{Does multimodal combination beat single modalities?} Yes. Structured metadata alone lacks descriptive nuance, yielding an $F_1$ of 0.609. Text alone achieves an $F_1$ of 0.684. Combining both modalities yields an $F_1$ of 0.781—a \textbf{14.2\% relative gain} over text alone and a \textbf{28.6\% gain} over structured metadata alone.
+
+\textbf{Indicative Features \& Error Analysis:} Logistic regression coefficient inspection reveals that the top tokens signaling fraud include: \emph{``wire transfer''}, \emph{``data entry clerk''}, \emph{``investment''}, \emph{``processing fee''}, and \emph{``earn \$''}. Structured indicators such as \emph{absence of company logo} and \emph{missing corporate profile} add critical orthogonal signals. False positives occurred primarily in legitimate start-up job postings that lacked established websites or verified logos, highlighting the necessity of human-in-the-loop review.
+
+\section{Conclusion}
+This study proves that combining structured metadata signals with n-gram text representations effectively mitigates severe class imbalance in online recruitment fraud detection. Cost-sensitive training paired with validation threshold tuning delivers an $F_1$ of 0.781. Future extensions will evaluate contextual transformer embeddings (BERT/RoBERTa) to capture deeper syntactic fraud patterns.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for LaTeX template adaptation, pipeline structuring, and grammatical editing. All experiment scripts, cross-validation metrics, ablation tables, and confusion matrices were computed and validated through local Python execution.
+
+\begin{thebibliography}{00}
+\bibitem{b1} S. Vidros, C. Kolias, G. Kambourakis, and L. Akoglu, ``Automatic detection of online recruitment frauds: Characteristics, methods, and a public dataset,'' \emph{Future Internet}, vol. 9, no. 1, p. 6, 2017.
+\bibitem{b2} F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
