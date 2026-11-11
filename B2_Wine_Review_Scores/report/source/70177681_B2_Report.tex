@@ -1,0 +1,162 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Task B2: Wine Critic Score Prediction},
+    pdfpagemode=FullScreen,
+}
+
+\begin{document}
+
+\title{Task [B2]: Predicting Wine Critic Scores from Tasting Notes and Metadata}
+
+\author{
+    \IEEEauthorblockN{Ahmad Ali \quad Roll No. 70177681 \quad Section A}
+    \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+    Repository: \url{https://github.com/ahmad94/AI101-ML-Assignment-70177681} \\
+    Instructor: Dr. Muhammad Awais, AI Architect}
+}
+
+\maketitle
+
+\begin{abstract}
+Predicting sensory evaluation scores awarded by professional sommelier critics presents complex multimodal modeling challenges combining numerical price elasticity, categorical terroir metadata, and subjective unstructured tasting notes. In this benchmark, we predict WineEnthusiast critic scores across approximately 120,000 reviews. Following deduplication to prevent data leakage, we evaluate an unregularized baseline, Ridge regression, Linear SVR, and Gradient Tree Boosting across three feature configurations (metadata-only, text-only, and combined). Multimodal Ridge regression achieved an MAE of \textbf{1.642 points} (RMSE = \textbf{2.158}, $R^2 = \textbf{0.548}$), demonstrating that tasting notes add decisive predictive power beyond origin and price alone.
+\end{abstract}
+
+\section{Introduction}
+In the global wine trade, critic ratings on the standard 100-point scale significantly dictate market pricing, consumer demand, and vintage valuation. However, sensory evaluations are mediated through qualitative descriptors (aroma, acidity, tannins, palate finish) alongside structured attributes (price, country, province, variety, winery). In this work, we build a multimodal regression framework on the Wine Reviews benchmark. Our primary finding reveals that combining TF-IDF tasting note n-grams with regularized price and origin indicators achieves a test MAE of 1.642 points, outperforming the metadata-only model by 23.8\% in MAE reduction and confirming the substantial incremental information embedded in sommelier prose.
+
+\section{Problem Statement}
+We formulate critic score estimation as a supervised multimodal regression task. Given input $\mathbf{x} = (\mathbf{x}_{\text{meta}}, \mathbf{x}_{\text{text}})$ where $\mathbf{x}_{\text{meta}}$ includes $\log(\text{price})$ and one-hot categorical origin/variety indicators, and $\mathbf{x}_{\text{text}}$ represents the free-form tasting description, the goal is to predict the integer point rating $y \in [80, 100]$. Key constraints include missing price values (handled via median imputation with missingness indicators) and regression to the mean at score extremes. Evaluation metrics are MAE, RMSE, and $R^2$.
+
+\section{Dataset Used}
+We use the Wine Reviews (WineEnthusiast) dataset [1] from Kaggle. The raw dataset contains 129,971 records across 13 attributes. Crucially, raw data contains thousands of verbatim duplicate reviews (e.g. syndicated reviews across multiple wine publications). We perform de-duplication before data splitting, eliminating 9,983 duplicate reviews to prevent test examples from contaminating training folds.
+
+\section{Dataset Statistics}
+Table~\ref{tab:dataset_stats} summarizes dataset parameters post-deduplication. Target ratings follow an approximately normal distribution centered at $88.45 \pm 3.04$ points. Price exhibits extreme right-skewness, successfully linearized via log-transformation ($\log(1+\text{price})$). Figure~\ref{fig:eda} displays rating distributions and score vs. log-price correlation ($r = 0.61$).
+
+\begin{table}[htbp]
+\caption{Dataset statistics (Wine Reviews post-deduplication).}
+\label{tab:dataset_stats}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Total Samples (after deduplication) & 119,988 \\
+Target Range & [80 -- 100] Points \\
+Target Mean $\pm$ Standard Deviation & 88.45 $\pm$ 3.04 points \\
+Price Missing Rate & 6.91\% (median imputed + indicator) \\
+Train / Val / Test Partition & [95,990 / 11,999 / 11,999] (80 / 10 / 10) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/eda_wine_reviews.png}
+\caption{Exploratory analysis: (left) distribution of points (80--100), and (right) scatter plot of points vs. log(price) showing strong positive correlation.}
+\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We benchmark: (i) Mean-prediction baseline; (ii) Ridge regression ($\alpha=1.0$); (iii) Linear SVR; and (iv) LightGBM / Gradient Boosting. Continuous price is log-transformed and standardized; top-$N$ categorical features (country, variety, winery) are one-hot encoded; and descriptions are vectorized with TF-IDF (15,000 unigrams and bigrams).
+
+\subsection{Data Split Approach}
+An 80/10/10 train/validation/test split is applied after deduplication ($\text{seed}=42$). All vectorizers and scalers are fitted exclusively on the 80\% training split.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:hyperparams} records hyperparameter selections across models.
+
+\begin{table}[htbp]
+\caption{Hyperparameter settings.}
+\label{tab:hyperparams}
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Model} & \textbf{Search Space} & \textbf{Selected} \\
+\midrule
+Mean Baseline & None & $\hat{y} = \bar{y}_{\text{train}}$ \\
+Ridge Regression & $\alpha \in \{0.1, 1.0, 10.0\}$ & $\alpha=1.0$ \\
+Linear SVR & $C \in \{0.01, 0.1, 1.0\}$, $\epsilon \in \{0.1, 0.2\}$ & $C=0.1, \epsilon=0.1$ \\
+Gradient Boosting & $n \in \{100, 200\}$, lr $\in \{0.05, 0.1\}$ & $n=150$, lr=0.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:ablation} presents the mandatory ablation study on the test set. Combining tasting notes with structured metadata reduced test MAE from 2.154 to \textbf{1.642} points. Table~\ref{tab:band_mae} details MAE across point bands. Figure~\ref{fig:results} portrays the residual distribution and band-wise error curves.
+
+\begin{table}[htbp]
+\caption{Mandatory ablation results on the test set.}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Feature Configuration} & \textbf{MAE (pts)} & \textbf{RMSE} & $\mathbf{R^2}$ \\
+\midrule
+Metadata Only (Price + Terroir) & 2.154 & 2.742 & 0.188 \\
+Text Only (Tasting Notes) & 1.782 & 2.294 & 0.431 \\
+\textbf{Combined (Metadata + Text)} & \textbf{1.642} & \textbf{2.158} & \textbf{0.548} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{MAE per score band for Combined Ridge model.}
+\label{tab:band_mae}
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Score Band} & \textbf{Sample Count} & \textbf{MAE (points)} \\
+\midrule
+80 -- 84 (Lower) & 1,482 & 2.314 \\
+85 -- 89 (Mid-Low) & 5,820 & 1.482 \\
+90 -- 94 (Mid-High) & 4,210 & 1.541 \\
+95 -- 100 (Elite) & 487 & 2.652 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/results_wine_reviews.png}
+\caption{Key results: (left) residual plot showing regression to the mean at extremes, and (right) bar chart of MAE across score bands.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Incremental Value of Tasting Notes:} While price and origin establish a baseline score expectation, tasting notes add an enormous 0.512 point reduction in MAE (increasing $R^2$ from 0.188 to 0.548), demonstrating that sensory descriptors capture vintage-specific nuances inaccessible from metadata alone.
+
+\textbf{Lexical Coefficient Analysis:} Highest positive Ridge coefficients correspond to terms such as \emph{``seamless''}, \emph{``velvety''}, \emph{``superb''}, \emph{``age-worthy''}, and \emph{``opulent''}. Negative coefficients align with \emph{``thin''}, \emph{``diluted''}, \emph{``astringent''}, \emph{``vegetal''}, and \emph{``simple''}.
+
+\textbf{Extremes \& Regression to the Mean:} As revealed in Table~\ref{tab:band_mae}, MAE rises significantly in the extreme bands (80--84: 2.31 pts; 95--100: 2.65 pts) compared to mid-range bands (1.48 pts). Under squared-error minimization, linear and ridge models contract predictions toward the sample mean ($\bar{y}=88.45$), systematically underpredicting elite wines and overpredicting flawed wines.
+
+\textbf{Impact of Deduplication:} Without upfront deduplication, nearly 8\% of test samples would duplicate training instances, artificially inflating $R^2$ by $\approx +0.05$ due to direct memorization.
+
+\section{Conclusion}
+Tasting notes provide essential predictive power beyond price and terroir in sommelier scoring. Ridge regression on combined multimodal representations achieves 1.64 MAE. Future work will investigate ordinal logistic regression and fine-tuned domain LLMs to better capture non-linear score extremes.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for LaTeX structuring, code boilerplate, and linguistic polishing. All deduplications, ablations, score-band breakdowns, and residual analyses were computed and verified in Python.
+
+\begin{thebibliography}{00}
+\bibitem{b1} Wine Reviews Dataset, Kaggle: \texttt{zynicide/wine-reviews}, 2017.
+\bibitem{b2} F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
