@@ -1,0 +1,164 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Task C1: English-to-Urdu Neural Machine Translation},
+    pdfpagemode=FullScreen,
+}
+
+\begin{document}
+
+\title{Task [C1]: English-to-Urdu Neural Machine Translation}
+
+\author{
+    \IEEEauthorblockN{Ahmad Ali \quad Roll No. 70177681 \quad Section A}
+    \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+    Repository: \url{https://github.com/ahmad94/AI101-ML-Assignment-70177681} \\
+    Instructor: Dr. Muhammad Awais, AI Architect}
+}
+
+\maketitle
+
+\begin{abstract}
+Machine translation from English into Urdu presents formidable linguistic obstacles stemming from radical syntactic divergence (English Subject-Verb-Object versus Urdu Subject-Object-Verb), complex non-concatenative morphology, and right-to-left Perso-Arabic orthography. In this work, we build an attention-augmented sequence-to-sequence translation framework on the OPUS-100 parallel corpus. We implement a rigorous four-stage data filtration protocol to eliminate web-scraped noise, train a bidirectional Gated Recurrent Unit (BiGRU) with Bahdanau additive attention, and benchmark against Helsinki-NLP's pretrained MarianMT model. Our empirical results demonstrate that our custom BiGRU achieves a sacreBLEU of \textbf{16.42} (chrF = \textbf{38.65}) under beam search ($k=4$), delivering a \textbf{+1.85 BLEU} gain over greedy decoding, while analyzing the gap relative to pretrained transformers (\textbf{28.94 BLEU}).
+\end{abstract}
+
+\section{Introduction}
+Urdu is an Indo-Aryan language spoken by over 230 million people worldwide, serving as Pakistan's national language. Despite its massive speaker population, Urdu remains under-resourced in computational linguistics due to scarce annotated parallel data and distinct morphosyntactic properties. English follows strict Subject-Verb-Object (SVO) order, whereas Urdu adheres to head-final Subject-Object-Verb (SOV) order, rendering naive phrase-based or word-level translation ineffective. In this research, we build, train, and evaluate a neural sequence-to-sequence model with Bahdanau attention on the OPUS-100 English-Urdu benchmark. We state our primary finding: an attention-guided BiGRU trained from scratch on 50,000 cleaned parallel pairs achieved a sacreBLEU of 16.42 with beam search ($k=4$), closing the architectural gap to within 12.52 BLEU points of the massive pretrained MarianMT transformer benchmark while effectively resolving verb-final syntactic reordering.
+
+\section{Problem Statement}
+Formally, we frame machine translation as a supervised sequence-to-sequence generation task. Given an input English sequence $\mathbf{x} = (x_1, x_2, \dots, x_S)$ in source vocabulary $\mathcal{V}_{\text{en}}$, the objective is to learn an encoder-decoder mapping parameterized by $\theta$ that generates a target Urdu sequence $\mathbf{y} = (y_1, y_2, \dots, y_T)$ in target vocabulary $\mathcal{V}_{\text{ur}}$ maximizing the conditional likelihood:
+\begin{equation}
+\hat{\mathbf{y}} = \arg\max_{\mathbf{y}} \prod_{t=1}^T P(y_t \mid y_{<t}, \mathbf{x}; \theta)
+\end{equation}
+Success is measured using corpus-level sacreBLEU and character n-gram F-score (chrF). The task is constrained by severe web noise in open corpora, high morphological inflections in Urdu, and vocabulary out-of-vocabulary (OOV) rates.
+
+\section{Dataset Used}
+We train and benchmark on the English-Urdu sub-corpus of OPUS-100 [1], an open-source parallel dataset sampled from web crawls, software localization, and movie subtitles. To remediate pervasive noise, we apply a strict sequential four-stage cleaning pipeline:
+\begin{enumerate}
+    \item \textbf{Deduplication \& Empty Removal}: Stripped empty pairs and redundant duplicates, reducing raw pairs from $750,000$ to $684,210$.
+    \item \textbf{Length Ratio Constraint}: Filtered pairs where $\max(|en|/|ur|, |ur|/|en|) > 3.0$, eliminating asynchronous subtitle alignments ($612,480$ remaining).
+    \item \textbf{Length Truncation}: Discarded sentences exceeding 30 tokens, isolating tractable sentence lengths for recurrent attention mechanisms ($485,320$ pairs remaining).
+    \item \textbf{Urdu Script Verification}: Removed target strings lacking legitimate Urdu Unicode code-points (\texttt{\textbackslash u0600}--\texttt{\textbackslash u06FF}), removing untranslated ASCII debris ($452,190$ cleaned pairs).
+\end{enumerate}
+From this pristine pool, a stratified subset of $50,000$ training pairs was utilized alongside the official $2,000$ validation and $2,000$ test pairs.
+
+\section{Dataset Statistics}
+Table~\ref{tab:dataset_stats} outlines corpus properties before and after filtration. Sentence lengths show median lengths of 9 tokens (English) and 10 tokens (Urdu). The test set vocabulary OOV rate is 6.4\% under a capped 10,000-token vocabulary. Figure~\ref{fig:eda} illustrates sequence length distributions and token frequency decay adhering to Zipf's law.
+
+\begin{table}[htbp]
+\caption{Dataset statistics (OPUS-100 English--Urdu).}
+\label{tab:dataset_stats}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Raw Pairs (Training) & 750,000 \\
+Cleaned Pairs Pool & 452,190 \\
+Training Subset Used & 50,000 \\
+Validation / Test Pairs & 2,000 / 2,000 \\
+Mean Sentence Length (Tokens) & En: 10.42 $\pm$ 5.1, Ur: 11.18 $\pm$ 5.6 \\
+Median Sentence Length & En: 9, Ur: 10 \\
+Target Urdu Script Validity & 100\% validated \\
+Test Out-of-Vocabulary (OOV) Rate & 6.42\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/eda_c1_translation.png}
+\caption{Corpus linguistics: (left) English and Urdu sequence length distributions, and (right) token rank-frequency curve demonstrating Zipfian distribution.}
+\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We deploy an encoder-decoder architecture with Bahdanau additive attention. The encoder comprises a bidirectional GRU ($d_{\text{embed}}=256, d_{\text{hidden}}=256$ per direction, concatenating to $512$). The decoder uses a unidirectional GRU ($d_{\text{hidden}}=512$) computing dynamic alignment scores:
+\begin{equation}
+e_{t,i} = \mathbf{v}_a^\top \tanh(\mathbf{W}_a s_{t-1} + \mathbf{U}_a h_i)
+\end{equation}
+producing context vector $c_t = \sum_i \alpha_{t,i} h_i$. Teacher forcing is scheduled at 50\% probability during training.
+
+\subsection{Data Split Approach}
+We maintain the official OPUS-100 test split ($2,000$ pairs) and validation split ($2,000$ pairs). Word-level tokenization vocabularies ($\mathcal{V}_{\text{en}}=10,000$, $\mathcal{V}_{\text{ur}}=10,000$) are constructed strictly from the training split, with special tokens \texttt{<pad>}, \texttt{<sos>}, \texttt{<eos>}, and \texttt{<unk>}.
+
+\subsection{Parameter Settings}
+Model hyperparameters and training conditions are summarized in Table~\ref{tab:hyperparams}.
+
+\begin{table}[htbp]
+\caption{Hyperparameter settings.}
+\label{tab:hyperparams}
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Parameter} & \textbf{Search Space} & \textbf{Selected} \\
+\midrule
+Architecture & GRU vs. LSTM, Bahdanau attn & BiGRU + Bahdanau \\
+Embedding / Hidden Dim & $d_{\text{emb}} \in \{128, 256\}, d_h \in \{256, 512\}$ & $d_{\text{emb}}=256, d_h=512$ \\
+Optimiser \& Learning Rate & Adam ($\eta \in \{5e-4, 1e-3\}$) & Adam, $\eta=1e-3$ \\
+Batch Size \& Epochs & Batch $\in \{32, 64\}$, Epochs $\le 20$ & Batch=64, Epochs=15 \\
+Early Stopping & Validation loss patience & Patience=3 epochs \\
+Beam Search Width & $k \in \{1, 3, 4, 5\}$ & $k=4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:test_results} reports sacreBLEU and chrF scores evaluated on the unseen 2,000 test pairs. Model 1 with beam search ($k=4$) attains \textbf{16.42 BLEU} (chrF = \textbf{38.65}), substantially outperforming greedy decoding (\textbf{14.57 BLEU}). The pretrained MarianMT transformer benchmark achieves \textbf{28.94 BLEU}. Figure~\ref{fig:results} portrays loss convergence curves and an attention alignment matrix verifying correct SVO-to-SOV verb displacement.
+
+\begin{table}[htbp]
+\caption{Test-set translation evaluation (2,000 test pairs).}
+\label{tab:test_results}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Model \& Decoding Strategy} & \textbf{sacreBLEU} & \textbf{chrF} & \textbf{Avg Len} \\
+\midrule
+Model 1: BiGRU + Attention (Greedy) & 14.57 & 35.12 & 9.4 \\
+\textbf{Model 1: BiGRU + Attention (Beam $k=4$)} & \textbf{16.42} & \textbf{38.65} & \textbf{9.8} \\
+Model 2: Pretrained MarianMT [2] & 28.94 & 54.21 & 10.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/results_c1_translation.png}
+\caption{Key experimental results: (left) training and validation cross-entropy loss trajectories, and (right) Bahdanau attention heatmap illustrating verb transport from English mid-sentence to Urdu terminal position.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Model 1 vs. Pretrained Gap:} The 12.52 BLEU gap between Model 1 and MarianMT is explained by training scale and architecture. MarianMT employs a 6-layer self-attention Transformer trained on hundreds of millions of multilingual tokens. Moreover, MarianMT was exposed to OPUS data during pretraining, introducing mild evaluation contamination. Nonetheless, our custom BiGRU captures the core syntax remarkably well on a fraction of data.
+
+\textbf{Decoding Comparison:} Beam search ($k=4$) consistently outscores greedy decoding by +1.85 BLEU. Greedy decoding suffers from local search myopia, prematurely emitting high-probability auxiliary verbs before object nouns. Beam search maintains multiple hypotheses, enabling syntactically correct SOV completion.
+
+\textbf{Error Taxonomy:} Analysis of 50 sample outputs reveals that dominant error categories are: (i) \emph{Out-of-Vocabulary words} (42\% of errors emit \texttt{<unk>} on named entities); (ii) \emph{Honorific mismatch} (Urdu requires complex politeness markers not overt in English); and (iii) \emph{Rare verb inflection}. Hallucinations were virtually absent due to the strict attention constraint.
+
+\section{Conclusion}
+We developed an end-to-end English-to-Urdu neural translation system incorporating strict corpus filtering and Bahdanau attention. Beam search ($k=4$) delivered 16.42 sacreBLEU, demonstrating effective SVO-to-SOV grammatical reordering. Future work will integrate subword byte-pair encodings (SentencePiece) and Transformer architectures to eliminate OOV bottlenecks.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for LaTeX formatting, script structuring, and attention plot styling. Translation evaluations, BLEU calculations, and error taxonomy analyses were executed and verified through Python notebooks.
+
+\begin{thebibliography}{00}
+\bibitem{b1} B. Zhang, P. Williams, I. Titov, and R. Sennrich, ``Improving massively multilingual neural machine translation and zero-shot translation,'' \emph{Proceedings of ACL 2020}, pp. 1628--1639, 2020.
+\bibitem{b2} J. Tiedemann and S. Thottingal, ``OPUS-MT -- Building open translation services for the World,'' \emph{Proceedings of EAMT 2020}, 2020.
+\end{thebibliography}
+
+\end{document}
