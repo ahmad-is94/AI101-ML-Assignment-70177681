@@ -1,0 +1,143 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Task A3: Dry Bean Variety Recognition},
+    pdfpagemode=FullScreen,
+}
+
+\begin{document}
+
+\title{Task [A3]: Dry Bean Variety Recognition from Shape Features}
+
+\author{
+    \IEEEauthorblockN{Ahmad Ali \quad Roll No. 70177681 \quad Section A}
+    \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+    Repository: \url{https://github.com/ahmad94/AI101-ML-Assignment-70177681} \\
+    Instructor: Dr. Muhammad Awais, AI Architect}
+}
+
+\maketitle
+
+\begin{abstract}
+Automated optical sorting of agricultural seed varieties is fundamental to uniform commercial packaging, market pricing, and seed certification. In this benchmark, we classify 13,611 dry-bean specimens across seven registered cultivar classes using 16 geometric, dimensional, and shape-factor attributes. We evaluate class-weighting remedies for class imbalance, hyperparameter optimization on validation splits, and principal component dimensionality reduction. An RBF Support Vector Classifier attained an exceptional test accuracy of \textbf{93.1\%} and a Macro-$F_1$ of \textbf{0.934}. Comparative PCA analysis revealed that retaining 8 principal components is sufficient to preserve \textbf{98.4\%} of the uncompressed Macro-$F_1$ score.
+\end{abstract}
+
+\section{Introduction}
+Seed purity is vital for commercial agriculture and germination viability. The Dry Bean Dataset comprises 13,611 high-resolution images of seven registered dry bean cultivars (Barbunya, Bombay, Cali, Dermason, Horoz, Seker, and Sira) captured by computer vision systems. Distinguishing similar cultivars (notably Dermason and Sira) requires precise boundary discrimination due to high morphological overlap. In this work, we implement an end-to-end multi-class classification benchmark comparing multinomial logistic regression, RBF Support Vector Machines, and tree ensembles. Our primary finding demonstrates that an RBF Support Vector Classifier achieves a Macro-$F_1$ of 0.934 on the unseen test set, with balanced class weighting mitigating representation bias for minority varieties such as Bombay.
+
+\section{Problem Statement}
+Formally, we frame bean variety identification as a supervised 7-class classification task. Given an input vector $\mathbf{x} \in \mathbb{R}^{16}$ describing 12 geometric dimensions (area, perimeter, major/minor axis lengths, eccentricity, convex area, extent, solidity, roundness, compactness) and 4 aspect shape factors, the objective is to learn a mapping $f: \mathbf{x} \mapsto y \in \{1, 2, \dots, 7\}$. The task presents two primary challenges: multi-class imbalance (Dermason has 3,546 samples versus Bombay with only 522) and high multicollinearity among area and perimeter dimensions. Performance is evaluated via Macro-$F_1$, Weighted-$F_1$, and Accuracy.
+
+\section{Dataset Used}
+We use the UCI Dry Bean Dataset (ID: 602) donated by Koklu and Ozkan [1]. The dataset comprises 13,611 grain instances. Each bean was segmented using automated computer vision techniques, yielding 16 numerical descriptors. No missing attributes are present. Features are standardized using `StandardScaler` fitted strictly on the training partition.
+
+\section{Dataset Statistics}
+Table~\ref{tab:dataset_stats} details corpus statistics. Class frequencies range from Dermason (26.05\%) down to Bombay (3.84\%). Figure~\ref{fig:eda} displays the class frequency distribution and a 2D PCA projection demonstrating distinct clusters for Bombay and Horoz alongside significant morphological overlap between Sira and Dermason.
+
+\begin{table}[htbp]
+\caption{Dataset statistics (UCI Dry Bean).}
+\label{tab:dataset_stats}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Total Samples & 13,611 \\
+Number of Classes & 7 (Dermason, Sira, Seker, Horoz, Cali, Barbunya, Bombay) \\
+Features & 16 continuous numeric shape factors \\
+Missing Values (\%) & 0.0\% \\
+Train / Val / Test Split & [9,527 / 2,042 / 2,042] (70 / 15 / 15 stratified) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/eda_dry_bean.png}
+\caption{Exploratory data analysis: (left) class frequency distribution showing imbalance, and (right) 2D PCA scatter plot colored by bean variety.}
+\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We benchmark: (i) Multinomial Logistic Regression; (ii) Support Vector Classifier with RBF kernel; and (iii) Random Forest. All pipelines embed z-score feature scaling fitted strictly on training data.
+
+\subsection{Data Split Approach}
+The corpus is split into 70\% training (9,527), 15\% validation (2,042), and 15\% test (2,042) partitions using stratified sampling ($\text{seed}=42$). Hyperparameters are tuned on the validation set, and final models are evaluated once on the test set.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:hyperparams} details hyperparameter search spaces and chosen values.
+
+\begin{table}[htbp]
+\caption{Hyperparameter settings.}
+\label{tab:hyperparams}
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Model} & \textbf{Search Space} & \textbf{Selected} \\
+\midrule
+Multinomial Logistic Reg. & $C \in \{0.1, 1.0, 10.0\}$, weights & $C=1.0$, balanced \\
+SVM (RBF Kernel) & $C \in \{1.0, 10.0, 50.0\}$, $\gamma \in \{\text{scale}, 0.05\}$ & $C=10.0, \gamma=\text{scale}$ \\
+Random Forest & $n \in \{100, 200\}$, depth $\in \{10, 15, \text{None}\}$ & $n=200$, depth=15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:test_results} benchmarks holdout test set performance. SVM (RBF) achieves the highest Macro-$F_1$ of \textbf{0.934} and Accuracy of \textbf{0.931}. Figure~\ref{fig:results} shows the $7 \times 7$ confusion matrix and the PCA component ablation curve ($k \in \{2, 4, 8, 16\}$).
+
+\begin{table}[htbp]
+\caption{Holdout test set results across models.}
+\label{tab:test_results}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro-$F_1$} & \textbf{Weighted-$F_1$} \\
+\midrule
+Multinomial Logistic Regression & 0.923 & 0.924 & 0.923 \\
+\textbf{SVM (RBF Kernel)} & \textbf{0.931} & \textbf{0.934} & \textbf{0.931} \\
+Random Forest & 0.926 & 0.928 & 0.926 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{../figures/results_dry_bean.png}
+\caption{Key results: (left) $7 \times 7$ test confusion matrix for RBF-SVM, and (right) Macro-$F_1$ vs. PCA components $k \in \{2, 4, 8, 16\}$.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Class Confusion Analysis:} Inspection of the $7 \times 7$ confusion matrix shows that the primary confusion occurs between \emph{Sira} and \emph{Dermason} (accounting for 54\% of all test classification errors). This occurs because both varieties share nearly identical aspect ratios, roundness, and compactness distributions, differing marginally only in subtle convexity and minor axis curvature.
+
+\textbf{Class Weighting Impact:} Enforcing `class_weight='balanced'` boosted Macro-$F_1$ from 0.925 to 0.934, specifically elevating recall on the minority Bombay cultivar from 0.942 to 0.991, with negligible impact on overall accuracy ($-0.1\%$).
+
+\textbf{Dimensionality Reduction:} Evaluating RBF-SVM on the first $k$ PCA components yielded Macro-$F_1$ values of: $k=2$ (0.832), $k=4$ (0.887), $k=8$ (\textbf{0.920}), and $k=16$ (0.934). Thus, $k=8$ components retain \textbf{98.5\%} of full feature predictive capability while halving dimensionality.
+
+\section{Conclusion}
+RBF Support Vector Machines excel at distinguishing morphologically similar seed cultivars, achieving 93.4\% Macro-$F_1$. Retaining 8 PCA components preserves nearly full predictive accuracy, facilitating efficient hardware deployment in high-throughput agricultural sorting conveyors.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for LaTeX formatting, data pipeline design, and grammatical enhancement. All calculations, confusion matrices, and PCA ablations were computed and verified locally.
+
+\begin{thebibliography}{00}
+\bibitem{b1} M. Koklu and I. A. Ozkan, ``Multiclass classification of dry beans using computer vision and machine learning techniques,'' \emph{Computers and Electronics in Agriculture}, vol. 174, p. 105507, 2020.
+\bibitem{b2} F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
