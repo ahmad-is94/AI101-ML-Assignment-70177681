@@ -1,0 +1,36 @@
+# Python & Virtual Environments
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Datasets and large files (> 50 MB)
+data/
+*.csv
+*.tsv
+*.zip
+*.tar.gz
+*.pt
+*.pth
+*.h5
+*.bin
+*.model
+*.pkl
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# OS artifacts
+.DS_Store
+Thumbs.db

@@ -1,0 +1,25 @@
+# AI-101 Machine Learning Assignment Requirements
+# Environment: Python 3.11+ / 3.12
+numpy>=1.26.0
+pandas>=2.1.0
+scipy>=1.11.0
+scikit-learn>=1.3.0
+matplotlib>=3.8.0
+seaborn>=0.13.0
+jupyter>=1.0.0
+notebook>=7.0.0
+nbformat>=5.9.0
+nbconvert>=7.10.0
+ucimlrepo>=0.0.6
+torch>=2.1.0
+torchvision>=0.16.0
+transformers>=4.35.0
+datasets>=2.14.0
+evaluate>=0.4.1
+sacrebleu>=2.3.1
+rouge-score>=0.1.2
+nltk>=3.8.1
+lightgbm>=4.1.0
+xgboost>=2.0.0
+tqdm>=4.66.0
+openpyxl>=3.1.2
